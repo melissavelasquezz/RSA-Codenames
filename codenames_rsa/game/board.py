@@ -57,6 +57,11 @@ class Board:
             "types": [t.value for t in self.types],
         }
 
+    @classmethod
+    def from_dict(cls, d: dict) -> "Board":
+        return cls(words=tuple(d["words"]), types=tuple(CardType(t) for t in d["types"]),
+                   seed=d.get("seed"))
+
 
 def load_wordlist(path: str | Path) -> list[str]:
     """One word per line; blank lines and #-comments ignored. Words are lower-cased."""

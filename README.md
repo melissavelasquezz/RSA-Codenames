@@ -28,10 +28,13 @@ codenames_rsa/
   agents/      baseline.py (similarity spymaster, L0 guesser), rsa_agents.py (S1, L1),
                llm_agents.py (ablation c, stub)
   eval/        simulate.py (batch + JSONL), metrics.py, crossplay.py, approximation.py, qualitative.py
+  human_eval/  schedule.py (counterbalancing), session.py (one human-played board),
+               study_log.py (JSONL events), analysis.py (per-condition metrics)
   conditions.py  speaker/listener condition registry + meaning-model loading
-scripts/       run_crossplay.py, play_demo.py, download_data.sh
+scripts/       run_crossplay.py, play_demo.py, download_data.sh,
+               make_study_schedule.py, analyze_human_eval.py
 human_eval/    app.py (Streamlit study interface)
-tests/         toy semantic space, game + RSA tests
+tests/         toy semantic space, game + RSA tests, human-eval logic + headless UI tests
 ```
 
 ## Model
@@ -63,8 +66,38 @@ tests/         toy semantic space, game + RSA tests
 python scripts/run_crossplay.py --speakers baseline rsa --listeners L0 L1 --n-boards 200
 python scripts/run_crossplay.py --speaker-meaning glove --listener-meaning numberbatch  # mismatch
 python scripts/play_demo.py --seed 3 --speaker rsa --listener L1
-streamlit run human_eval/app.py
 ```
+
+## Human evaluation
+
+Participants are guessers. Each plays the same seeded boards, with spymaster conditions
+interleaved (A B A B ...) and the board-to-condition assignment rotated across participants,
+so every board is seen under every condition. Participants never see which condition gave
+a clue. Guessing follows the simulator rules (at most `number` guesses per clue). After each
+turn the guesser rates "Did this clue make sense?" on a 1–5 scale. The `human` condition is
+for the human-human calibration rounds: a human spymaster types the clue on the same device
+and hands it over.
+
+```bash
+# 1. Schedule: 5 pilot (PILOT01..) + 20 main (P01..) participants, 6 boards each
+python scripts/make_study_schedule.py --conditions baseline rsa --pilot 5 --participants 20
+# Human-human calibration on the same boards (same --seed-offset)
+python scripts/make_study_schedule.py --conditions human --pilot 0 --participants 5 \
+    --study-id calibration --out data/human_eval/calibration.json
+
+# 2. Run the study (participants enter their ID; refreshing resumes where they left off)
+streamlit run human_eval/app.py
+CODENAMES_SCHEDULE=data/human_eval/calibration.json streamlit run human_eval/app.py
+
+# 3. Analyse: same metrics as the simulator + time per guess + mean clue rating
+python scripts/analyze_human_eval.py results/human_eval/main.jsonl          # pilot excluded
+python scripts/analyze_human_eval.py results/human_eval/main.jsonl --include-pilot
+```
+
+Logs go to `results/human_eval/<study_id>.jsonl` (git-ignored). Each event (`game_start`,
+`clue`, `guess` with response time, `turn_end`, `rating`, `game_end`, `resume`) carries the
+participant, board, seed, condition and pilot flag. AI clues are generated live, so the
+GloVe/SWOW/LM data for the scheduled conditions must be present on the study machine.
 
 ## Status / TODO
 
@@ -78,4 +111,5 @@ streamlit run human_eval/app.py
 - [x] LM agents for condition c (`agents/llm_agents.py`)
 - [ ] Speed: vectorize `expected_turn_values` across candidate clues (L1 is the bottleneck)
 - [ ] Tune α/β per meaning model (similarity scales differ: cosine vs association strength)
-- [ ] Human-eval schedules, clue-sense rating, human spymaster mode; corpus-frequency proxy
+- [x] Human-eval interface: schedules, clue-sense rating, human spymaster mode, resume, analysis
+- [ ] Corpus-frequency proxy (`eval/qualitative.py`)

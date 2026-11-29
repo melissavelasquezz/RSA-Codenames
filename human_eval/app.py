@@ -1,68 +1,289 @@
-"""Minimal human-evaluation interface (proposal 3.3): 25 words, a clue, click to reveal.
+"""Human-evaluation interface (proposal 3.3): 25 words, clue, click to reveal.
 
+    python scripts/make_study_schedule.py --conditions baseline rsa   # once, before the study
     streamlit run human_eval/app.py
 
-Participants act as guessers. Clues are pre-generated per (board seed, condition) so the
-participant is blind to which spymaster produced them. Every click is logged to JSONL.
+Participants act as guessers and play the boards in their schedule, with clues from the
+spymaster condition assigned to each board. They are never shown the condition. Boards
+scheduled with the `human` condition are human-human calibration rounds: a human spymaster
+types the clue on the same device, then hands it to the guesser. After every turn the
+guesser rates whether the clue made sense. Every action is appended to a JSONL log. If
+the page is refreshed, entering the same participant ID resumes where they left off.
 
-TODO:
-  * load the participant's interleaved board/condition schedule from a JSON file
-    (generated offline so clues are fixed and conditions are counterbalanced);
-  * after each turn, ask for the secondary "did this clue make sense?" rating;
-  * support human spymaster rounds for the human-human baseline.
+Environment overrides (mainly for tests):
+    CODENAMES_SCHEDULE   schedule JSON   (default data/human_eval/schedule.json)
+    CODENAMES_STUDY_LOG  log file        (default results/human_eval/<study_id>.jsonl)
+    CODENAMES_DATA_DIR   data directory  (default data/)
 """
 
 from __future__ import annotations
 
-import json
+import os
 import time
 from pathlib import Path
 
 import streamlit as st
 
-from codenames_rsa.conditions import DATA_DIR
-from codenames_rsa.game import CardType, generate_board, load_wordlist
+from codenames_rsa.conditions import DATA_DIR, MeaningRegistry, make_spymaster
+from codenames_rsa.game import CardType, Clue, generate_board, load_wordlist
+from codenames_rsa.human_eval import (HUMAN, RATING_SCALE, HumanGame, Phase, Schedule,
+                                      StudyLogger, load_events)
 
-LOG_PATH = Path("results/human_eval/log.jsonl")
-COLORS = {CardType.TEAM: "#3b82f6", CardType.NEUTRAL: "#d6c7a1",
-          CardType.OPPONENT: "#ef4444", CardType.ASSASSIN: "#111827"}
+ROOT = Path(__file__).resolve().parent.parent
+COLORS = {CardType.TEAM: "#2563eb", CardType.NEUTRAL: "#c8b88a",
+          CardType.OPPONENT: "#dc2626", CardType.ASSASSIN: "#111827"}
+RATING_LABELS = {1: "1 · No sense", 2: "2", 3: "3", 4: "4", 5: "5 · Perfect sense"}
+TURN_END_MESSAGES = {
+    "won": "You found every blue word!",
+    "used_all": "You used all your guesses for this clue.",
+    "pass": "You ended the turn.",
+    "neutral": "That was a neutral card. The turn is over.",
+    "opponent": "That was an opponent card. The turn is over.",
+    "assassin": "That was the assassin. The game is over.",
+}
+INSTRUCTIONS = """
+You are the **guesser** in a one-team game of Codenames.
+
+- Each clue is one word and a number, e.g. **WATER · 2**: the spymaster is pointing at
+  2 of the words on the board.
+- Click words to guess them. You get **at most as many guesses as the number**.
+- A **blue** card is correct and you may keep guessing. Any other card ends the turn.
+  The **black** card is the assassin and ends the game.
+- You may end a turn early after at least one guess.
+- After each clue, rate how much it made sense to you.
+
+Try to clear all blue words in as few clues as possible.
+"""
 
 
-def log(event: dict) -> None:
-    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with open(LOG_PATH, "a") as f:
-        f.write(json.dumps({"t": time.time(), **event}) + "\n")
+def resolve(path: str | Path) -> Path:
+    path = Path(path)
+    return path if path.is_absolute() else ROOT / path
 
 
+@st.cache_resource
+def load_schedule(path: str) -> Schedule:
+    return Schedule.load(path)
+
+
+@st.cache_resource
+def load_words(path: str) -> list[str]:
+    return load_wordlist(path)
+
+
+@st.cache_resource
+def get_registry(data_dir: str) -> MeaningRegistry:
+    return MeaningRegistry(Path(data_dir))
+
+
+@st.cache_resource(show_spinner="Loading the spymaster (first time only)...")
+def get_spymaster(condition: str, data_dir: str):
+    return make_spymaster(condition, get_registry(data_dir))
+
+
+schedule_path = resolve(os.environ.get("CODENAMES_SCHEDULE", "data/human_eval/schedule.json"))
+data_dir = str(resolve(os.environ.get("CODENAMES_DATA_DIR", DATA_DIR)))
 st.set_page_config(page_title="Codenames study", layout="wide")
-participant = st.sidebar.text_input("Participant ID")
-seed = st.sidebar.number_input("Board seed", value=0, step=1)
-clue = st.sidebar.text_input("Clue (placeholder until schedules exist)", "example")
-number = st.sidebar.number_input("Number", value=2, min_value=1, max_value=9)
+st.markdown("""<style>
+div[data-testid="stButton"] button {min-height: 64px; font-weight: 600; text-transform: uppercase;}
+.card {min-height: 64px; display: flex; align-items: center; justify-content: center;
+       border-radius: 8px; font-weight: 600; text-transform: uppercase; margin-bottom: 1rem;}
+.clue {font-size: 2.2rem; font-weight: 700; letter-spacing: .05em;}
+</style>""", unsafe_allow_html=True)
 
-if not participant:
-    st.info("Enter a participant ID to begin.")
+if not schedule_path.exists():
+    st.error(f"No study schedule at `{schedule_path}`. "
+             "Create one with `python scripts/make_study_schedule.py`.")
     st.stop()
+schedule = load_schedule(str(schedule_path))
+log_path = resolve(os.environ.get("CODENAMES_STUDY_LOG",
+                                  f"results/human_eval/{schedule.study_id}.jsonl"))
+ss = st.session_state
 
-board = generate_board(load_wordlist(DATA_DIR / "wordlists" / "codenames.txt"), int(seed))
-key = f"revealed-{participant}-{seed}"
-st.session_state.setdefault(key, [])
-st.session_state.setdefault("clue_shown_at", time.time())
 
-st.header(f"Clue: {clue.upper()}, {number}")
-cols = st.columns(5)
-for i, word in enumerate(board.words):
-    with cols[i % 5]:
-        if i in st.session_state[key]:
-            color = COLORS[board.types[i]]
-            st.markdown(f"<div style='background:{color};color:white;padding:12px;"
-                        f"text-align:center;border-radius:6px'>{word}</div>",
-                        unsafe_allow_html=True)
-        elif st.button(word, key=f"{key}-{i}", use_container_width=True):
-            st.session_state[key].append(i)
-            log({"participant": participant, "seed": int(seed), "clue": clue,
-                 "number": int(number), "index": i, "word": word,
-                 "type": board.types[i].value,
-                 "rt": time.time() - st.session_state["clue_shown_at"]})
-            st.session_state["clue_shown_at"] = time.time()
-            st.rerun()
+#  state transitions
+
+def load_block(index: int) -> None:
+    participant = schedule.participants[ss.pid]
+    ss.block_idx = index
+    ss.handoff = False
+    if index >= len(participant.blocks):
+        ss.game = None
+        return
+    block = participant.blocks[index]
+    board = generate_board(load_words(str(resolve(schedule.wordlist))), block.seed)
+    log = StudyLogger(log_path, study_id=schedule.study_id, participant=ss.pid, block=index,
+                      seed=block.seed, condition=block.condition, pilot=participant.pilot)
+    previous = [e for e in load_events(log_path, ss.pid) if e.get("block") == index]
+    if any(e["event"] == "game_start" for e in previous):
+        ss.game = HumanGame.replay(board, schedule.max_clues, previous, log=log)
+        log("resume")
+    else:
+        ss.game = HumanGame(board, schedule.max_clues, log=log)
+        ss.game.start()
+
+
+def on_start() -> None:
+    pid = ss.pid_input.strip().upper()
+    if pid not in schedule.participants:
+        ss.error = f"Unknown participant ID {pid!r}."
+        return
+    ss.pid = pid
+    done = {e["block"] for e in load_events(log_path, pid) if e["event"] == "game_end"}
+    blocks = schedule.participants[pid].blocks
+    load_block(next((i for i in range(len(blocks)) if i not in done), len(blocks)))
+
+
+def guarded(action) -> None:
+    """Run a game action, turning rule violations into a message instead of a crash."""
+    try:
+        action()
+    except (ValueError, RuntimeError) as e:
+        ss.error = str(e)
+
+
+def on_human_clue() -> None:
+    def action():
+        clue = Clue(ss.clue_word.strip().lower(), int(ss.clue_number))
+        ss.game.give_clue(clue, spymaster_seconds=round(time.time() - ss.clue_started, 3))
+        ss.handoff = True
+    guarded(action)
+
+
+def on_handoff_done() -> None:
+    ss.handoff = False
+    ss.game.mark_shown()
+
+
+def on_next_board() -> None:
+    if ss.game is not None and ss.game.phase == Phase.DONE:  # ignore double clicks
+        load_block(ss.block_idx + 1)
+
+
+#  rendering
+
+def card_html(word: str, color: str, text: str = "white", border: str = "none") -> str:
+    return (f"<div class='card' style='background:{color};color:{text};border:{border}'>"
+            f"{word}</div>")
+
+
+def render_board(game: HumanGame, clickable: bool, show_key: bool = False) -> None:
+    cols = st.columns(5)
+    for i, word in enumerate(game.board.words):
+        card_type = game.board.types[i]
+        with cols[i % 5]:
+            if i in game.state.revealed:
+                st.markdown(card_html(word, COLORS[card_type]), unsafe_allow_html=True)
+            elif show_key:
+                st.markdown(card_html(word, "#f8fafc", "#0f172a",
+                                      f"4px solid {COLORS[card_type]}"), unsafe_allow_html=True)
+            elif clickable:
+                st.button(word, key=f"card-{i}", width="stretch",
+                          on_click=guarded, args=(lambda i=i: game.guess(i),))
+            else:
+                st.markdown(card_html(word, "#e5e7eb", "#111827"), unsafe_allow_html=True)
+
+
+def render_clue(game: HumanGame) -> None:
+    clue = game.turn.clue
+    st.markdown(f"<div class='clue'>{clue.word.upper()} · {clue.number}</div>",
+                unsafe_allow_html=True)
+
+
+def render_start() -> None:
+    st.title("Codenames study")
+    st.markdown(INSTRUCTIONS)
+    st.text_input("Participant ID", key="pid_input")
+    st.button("Start", key="start", on_click=on_start, type="primary")
+
+
+def render_human_spymaster(game: HumanGame) -> None:
+    ss.setdefault("clue_started", time.time())
+    st.subheader("Spymaster: only you should be looking at the screen")
+    st.caption("Coloured borders show the key: blue = your team, red = opponent, "
+               "tan = neutral, black = assassin.")
+    render_board(game, clickable=False, show_key=True)
+    with st.form("human-clue", clear_on_submit=True):
+        st.text_input("Clue (one word)", key="clue_word")
+        st.number_input("Number", min_value=1, max_value=len(game.state.remaining_team),
+                        value=1, step=1, key="clue_number")
+        st.form_submit_button("Give clue", on_click=on_human_clue, type="primary")
+
+
+def render_ai_clue(game: HumanGame, condition: str) -> None:
+    with st.spinner("The spymaster is thinking..."):
+        spymaster = get_spymaster(condition, data_dir)
+        spymaster.reset(game.board)  # shared across sessions; reset before every use
+        started = time.time()
+        clue = spymaster.give_clue(game.state.spymaster_view())
+    game.give_clue(clue, spymaster_seconds=round(time.time() - started, 3))
+
+
+def render_game(game: HumanGame) -> None:
+    participant = schedule.participants[ss.pid]
+    block = participant.blocks[ss.block_idx]
+    clue_no = len(game.state.turns) + (game.phase == Phase.CLUE)
+    st.caption(f"Board {ss.block_idx + 1} of {len(participant.blocks)} · "
+               f"Clue {clue_no} of at most {game.max_clues} · "
+               f"Blue words left: {len(game.state.remaining_team)}")
+
+    if game.phase == Phase.CLUE:
+        if block.condition == HUMAN:
+            render_human_spymaster(game)
+            return
+        try:
+            render_ai_clue(game, block.condition)
+        except Exception as e:  # surfaced to the researcher running the session
+            game.log("spymaster_error", message=repr(e))
+            st.error(f"The spymaster failed to produce a clue: {e!r}")
+            st.stop()
+
+    if ss.handoff:
+        ss.pop("clue_started", None)
+        st.subheader("Clue given. Hand the device to the guesser.")
+        st.button("I'm the guesser, show the board", key="handoff-done",
+                  on_click=on_handoff_done, type="primary")
+        return
+
+    render_clue(game)
+    if game.phase == Phase.GUESS:
+        st.write(f"Guesses left: **{game.guesses_left}**")
+        render_board(game, clickable=True)
+        st.button("End turn", key="end-turn", disabled=not game.turn.guesses,
+                  on_click=guarded, args=(game.end_turn,))
+
+    elif game.phase == Phase.RATE:
+        message = TURN_END_MESSAGES.get(game.last_turn_end_reason, "")
+        if message:
+            st.info(message)
+        render_board(game, clickable=False)
+        rating_key = f"rating-{ss.block_idx}-{len(game.state.turns)}"
+        st.radio("Did this clue make sense?", RATING_SCALE, index=None, horizontal=True,
+                 format_func=RATING_LABELS.get, key=rating_key)
+        st.button("Continue", key="submit-rating", type="primary",
+                  disabled=ss.get(rating_key) is None,
+                  on_click=guarded, args=(lambda: game.rate(ss[rating_key]),))
+
+    elif game.phase == Phase.DONE:
+        render_board(game, clickable=False)
+        if game.state.won:
+            st.success(f"Board cleared in {len(game.state.turns)} clues!")
+        elif game.state.lost:
+            st.error("The assassin was revealed. This board is over.")
+        else:
+            st.warning("Out of clues for this board.")
+        last = ss.block_idx + 1 >= len(participant.blocks)
+        st.button("Finish" if last else "Next board", key="next-board",
+                  on_click=on_next_board, type="primary")
+
+
+if ss.get("error"):
+    st.warning(ss.pop("error"))
+
+if "pid" not in ss:
+    render_start()
+elif ss.game is None:
+    st.title("All done. Thank you for participating!")
+    st.caption("You can close this tab.")
+else:
+    render_game(ss.game)
