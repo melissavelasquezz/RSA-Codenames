@@ -10,11 +10,11 @@ data/
   swow/strength.SWOW-EN.R123.csv          # Small World of Words (De Deyne et al. 2019)
 ```
 
-- **Embeddings:** `bash scripts/download_data.sh`.
+- **Embeddings:** `python scripts/download_data.py` (any OS) or `bash scripts/download_data.sh`.
 - **SWOW:** request/download the English R123 strength file from
   https://smallworldofwords.org/en/project/research and place it in `data/swow/`.
   Column names are configurable in `codenames_rsa/meaning/swow.py:load_swow_strengths`.
-- **Codenames wordlist:** add the publicly available base-game wordlist to
-  `data/wordlists/codenames.txt` (lower-case, one word per line). Multi-word entries
-  such as "ice cream" should be dropped or joined, since the meaning models are
-  single-word.
+- **Codenames wordlist:** `data/wordlists/codenames.txt` is committed: the 400-word
+  base-game list from https://github.com/jbowens/codenames, lower-cased, with the four
+  two-word entries ("ice cream", "loch ness", "new york", "scuba diver") dropped because
+  the meaning models are single-word. 396 words remain.
