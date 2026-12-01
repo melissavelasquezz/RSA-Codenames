@@ -11,7 +11,7 @@ from ..meaning import MeaningModel
 from .candidates import CandidateGenerator
 from .config import RSAConfig
 from .literal_listener import softmax
-from .turn_value import expected_turn_values
+from .turn_value import expected_turn_values_batch
 
 
 @dataclass
@@ -48,11 +48,11 @@ class PragmaticSpeaker:
 
         max_n = min(self.config.max_number, len(team_words))
         sims = self.meaning.similarity_matrix(clue_words, words)
+        evs = expected_turn_values_batch(
+            sims, payoffs, continues, max_n, self.config.alpha, self.config.top_k
+        )
         clues, utils = [], []
-        for c, row in zip(clue_words, sims):
-            ev = expected_turn_values(
-                row, payoffs, continues, max_n, self.config.alpha, self.config.top_k
-            )
+        for c, ev in zip(clue_words, evs):
             for n in range(1, max_n + 1):
                 clues.append(Clue(c, n))
                 utils.append(ev[n])

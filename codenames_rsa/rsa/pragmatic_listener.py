@@ -27,7 +27,7 @@ from ..meaning import MeaningModel
 from .candidates import CandidateGenerator
 from .config import RSAConfig
 from .literal_listener import softmax
-from .turn_value import expected_turn_values
+from .turn_value import expected_turn_values_batch
 
 
 @dataclass
@@ -92,10 +92,8 @@ class PragmaticListener:
             continues = np.full(len(words), bg_continue)
             payoffs[list(targets)] = cfg.payoffs.team
             continues[list(targets)] = 1.0
-            utils = np.array([
-                expected_turn_values(row, payoffs, continues, n, cfg.alpha, cfg.top_k)[n]
-                for row in sims
-            ])
+            utils = expected_turn_values_batch(sims, payoffs, continues, n, cfg.alpha,
+                                               cfg.top_k)[:, n]
             z = cfg.beta * utils
             log_s1[h] = z[0] - (np.log(np.exp(z - z.max()).sum()) + z.max())
 
