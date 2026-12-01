@@ -37,5 +37,30 @@ def mean_similarity_rank(results: Iterable[GameResult], meaning: MeaningModel) -
 
 
 def corpus_frequency(clues: Sequence[str]) -> float:
-    """TODO: mean Zipf frequency of clues (e.g. via the `wordfreq` package or SUBTLEX)."""
-    raise NotImplementedError
+    """Mean Zipf frequency of the clues in English (wordfreq).
+
+    Zipf = log10(occurrences per billion words): ~7 for "the", ~4.5 for everyday words like
+    "ocean", ~2 for rare words. Higher = more common, typically easier clues for people.
+    Unknown words count as 0.
+    """
+    from wordfreq import zipf_frequency
+
+    if not clues:
+        return float("nan")
+    return float(np.mean([zipf_frequency(c, "en") for c in clues]))
+
+
+def clue_style_summary(results: Sequence[GameResult], meaning: MeaningModel | None = None
+                       ) -> dict[str, float]:
+    """All clue-style proxies for one condition. `meaning` is needed for the rank proxy."""
+    clues = clues_of(results)
+    summary = {
+        "n_clues": len(clues),
+        "distinct_clue_ratio": type_token_ratio(clues),
+        "mean_zipf_frequency": corpus_frequency(clues),
+        "mean_clue_number": float(np.mean([t.clue.number for r in results for t in r.turns]))
+        if clues else float("nan"),
+    }
+    if meaning is not None:
+        summary["mean_target_rank"] = mean_similarity_rank(results, meaning)
+    return summary
