@@ -13,7 +13,8 @@ single-team Codenames variant and swap one component at a time.
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"          # core + tests
 pip install -e ".[ml,ui]"        # LM components + Streamlit study UI
-bash scripts/download_data.sh    # GloVe + Numberbatch; see data/README.md for SWOW + wordlist
+pip install -e ".[analysis]"     # matplotlib for result figures
+python scripts/download_data.py  # GloVe + Numberbatch; see data/README.md for SWOW
 pytest
 ```
 
@@ -26,13 +27,16 @@ codenames_rsa/
   rsa/         literal_listener.py (L0), turn_value.py (speaker utility), speaker.py (S1),
                pragmatic_listener.py (L1), candidates.py (clue-space pruning), config.py
   agents/      baseline.py (similarity spymaster, L0 guesser), rsa_agents.py (S1, L1),
-               llm_agents.py (ablation c, stub)
-  eval/        simulate.py (batch + JSONL), metrics.py, crossplay.py, approximation.py, qualitative.py
+               llm_agents.py (ablation c)
+  lm.py        Hugging Face chat wrapper shared by LM candidates (b) and LM agents (c)
+  eval/        simulate.py (batch + JSONL), metrics.py, crossplay.py, approximation.py,
+               qualitative.py (clue-style proxies), tuning.py (alpha/beta search),
+               experiments.py (resumable cells), report.py (tables + figures)
   human_eval/  schedule.py (counterbalancing), session.py (one human-played board),
                study_log.py (JSONL events), analysis.py (per-condition metrics)
   conditions.py  speaker/listener condition registry + meaning-model loading
-scripts/       run_crossplay.py, play_demo.py, download_data.sh,
-               make_study_schedule.py, analyze_human_eval.py
+scripts/       run_experiments.py, tune_rsa.py, run_crossplay.py, play_demo.py,
+               download_data.py/.sh, make_study_schedule.py, analyze_human_eval.py
 human_eval/    app.py (Streamlit study interface)
 tests/         toy semantic space, game + RSA tests, human-eval logic + headless UI tests
 ```
@@ -67,6 +71,33 @@ python scripts/run_crossplay.py --speakers baseline rsa --listeners L0 L1 --n-bo
 python scripts/run_crossplay.py --speaker-meaning glove --listener-meaning numberbatch  # mismatch
 python scripts/play_demo.py --seed 3 --speaker rsa --listener L1
 ```
+
+**Clue rules.** A clue must be one alphabetic word that is not, does not contain or sit
+inside, and does not share a root with a board word (`game/rules.py:shares_root`, a
+conservative prefix heuristic that blocks forms like "parachutic" for PARACHUTE). Candidate
+clues are also limited to ~28.6k common English words (`rsa/candidates.py:common_clue_words`,
+from wordfreq); without this the speaker picks rare embedding-vocabulary words such as
+"acephalocheiria" that only another model could decode. Every condition uses the same clue
+vocabulary.
+
+`--lm <huggingface model>` picks the LM for conditions b, a+b, c and the `lm` guesser
+(default `Qwen/Qwen2.5-1.5B-Instruct`).
+
+## Running the full evaluation
+
+```bash
+# 1. Tune alpha/beta per meaning model on development boards (seeds 5000+)
+python scripts/tune_rsa.py --meanings glove swow --n-boards 30          # -> results/tuning.json
+# 2. Cross-play, partner mismatch and exact-vs-approximate (test seeds 0+)
+python scripts/run_experiments.py --groups crossplay mismatch exact --n-boards 200
+# 3. LM conditions (slow on CPU, so fewer boards)
+python scripts/run_experiments.py --groups lm-crossplay --lm-boards 50
+```
+
+Results go to `results/final/`: `cells/*.json` (metrics per speaker/listener pairing, with
+95% intervals and clue-style proxies), `games/*.jsonl` (every game), `summary.md` and
+`metrics.csv` (tables), and `figures/`. Each cell is saved when it finishes, so re-running
+a command resumes; `--report-only` rebuilds the tables and figures.
 
 ## Human evaluation
 
@@ -104,12 +135,14 @@ GloVe/SWOW/LM data for the scheduled conditions must be present on the study mac
 - [x] Game engine, seeded boards, legality, JSONL logging, metrics
 - [x] L0, S1 (expected turn value), L1, baseline agents, cross-play harness
 - [x] Exact-vs-approximate divergence on small boards
-- [ ] Codenames wordlist in `data/wordlists/codenames.txt`
+- [x] Codenames wordlist in `data/wordlists/codenames.txt` (396 single-word entries)
 - [x] Learned SWOW embeddings (PPMI + SVD, `meaning/swow.py:train_swow_embeddings`), used by
       conditions `a` / `a+b`; raw association strength is still available as `swow-assoc`
 - [x] LM candidate generation (`rsa/candidates.py:LMCandidates`, default `Qwen/Qwen2.5-1.5B-Instruct`)
 - [x] LM agents for condition c (`agents/llm_agents.py`)
-- [ ] Speed: vectorize `expected_turn_values` across candidate clues (L1 is the bottleneck)
-- [ ] Tune α/β per meaning model (similarity scales differ: cosine vs association strength)
+- [x] Speed: `expected_turn_values_batch` scores all candidate clues at once (~17x faster
+      L1 games on a GloVe-sized vocabulary)
+- [x] Tune α/β per meaning model on development boards (`scripts/tune_rsa.py`)
 - [x] Human-eval interface: schedules, clue-sense rating, human spymaster mode, resume, analysis
-- [ ] Corpus-frequency proxy (`eval/qualitative.py`)
+- [x] Corpus-frequency proxy (`eval/qualitative.py`, wordfreq Zipf frequency)
+- [x] Full experiment runner with tables and figures (`scripts/run_experiments.py`)
