@@ -99,29 +99,30 @@ def with_meaning(cond: Condition, meaning: str | None) -> Condition:
     return cond if meaning is None or cond.meaning is None else replace(cond, meaning=meaning)
 
 
-def _candidates(cond: Condition, meaning: MeaningModel):
+def _candidates(cond: Condition, meaning: MeaningModel, lm: str):
     if cond.candidates == "lm":
-        return LMCandidates(meaning, DEFAULT_LM)
+        return LMCandidates(meaning, lm)
     return NeighborCandidates(meaning)
 
 
 def make_spymaster(name: str, registry: MeaningRegistry, config: RSAConfig | None = None,
-                   meaning_override: str | None = None) -> Spymaster:
+                   meaning_override: str | None = None, lm: str = DEFAULT_LM) -> Spymaster:
+    """`lm` is the Hugging Face model used by LM conditions (b, a+b, c); others ignore it."""
     cond = with_meaning(SPEAKER_CONDITIONS[name], meaning_override)
     if cond.kind == "lm":
-        return LMSpymaster(DEFAULT_LM)
+        return LMSpymaster(lm)
     meaning = registry.get(cond.meaning)
     if cond.kind == "similarity":
-        return SimilaritySpymaster(meaning, _candidates(cond, meaning))
-    return RSASpymaster(meaning, _candidates(cond, meaning), config)
+        return SimilaritySpymaster(meaning, _candidates(cond, meaning, lm))
+    return RSASpymaster(meaning, _candidates(cond, meaning, lm), config)
 
 
 def make_guesser(name: str, registry: MeaningRegistry, config: RSAConfig | None = None,
-                 meaning_override: str | None = None) -> Guesser:
+                 meaning_override: str | None = None, lm: str = DEFAULT_LM) -> Guesser:
     cond = with_meaning(LISTENER_CONDITIONS[name], meaning_override)
     if cond.kind == "lm":
-        return LMGuesser(DEFAULT_LM)
+        return LMGuesser(lm)
     meaning = registry.get(cond.meaning)
     if cond.kind == "literal":
         return LiteralGuesser(meaning)
-    return PragmaticGuesser(meaning, _candidates(cond, meaning), config)
+    return PragmaticGuesser(meaning, _candidates(cond, meaning, lm), config)
