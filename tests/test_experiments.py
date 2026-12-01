@@ -1,0 +1,64 @@
+"""End-to-end run of the experiment pipeline on the toy semantic space."""
+
+import json
+
+from codenames_rsa.conditions import MeaningRegistry
+from codenames_rsa.eval import make_boards
+from codenames_rsa.eval.experiments import (cell_name, config_for, exact_vs_approximate,
+                                            intervals, run_cell)
+from codenames_rsa.eval.report import write_report
+from codenames_rsa.game import SMALL_BOARD, play_game
+from codenames_rsa.agents import LiteralGuesser, SimilaritySpymaster
+from codenames_rsa.rsa import NeighborCandidates
+
+BOARD_WORDS = ["river", "ocean", "lake", "shark", "dog", "horse", "flame", "piano", "moon"]
+
+
+def test_config_for_uses_tuning():
+    cfg = config_for("glove", {"glove": {"alpha": 3.0, "beta": 7.0}})
+    assert (cfg.alpha, cfg.beta) == (3.0, 7.0)
+    assert config_for("swow", {"glove": {"alpha": 3.0, "beta": 7.0}}).alpha == 10.0
+
+
+def test_cells_are_saved_and_resumed(tmp_path, toy_meaning):
+    registry = MeaningRegistry()
+    registry.register("glove", toy_meaning)
+    boards = make_boards(BOARD_WORDS, range(3), SMALL_BOARD)
+    rec = run_cell("rsa", "L1", boards, registry, tmp_path)
+    assert rec["n_games"] == 3 and 0 <= rec["win_rate"] <= 1
+    assert rec["win_rate_lo"] <= rec["win_rate"] <= rec["win_rate_hi"]
+    assert len((tmp_path / "games" / "rsa__L1.jsonl").read_text().splitlines()) == 3
+
+    # A finished cell is loaded, not replayed.
+    (tmp_path / "cells" / "rsa__L1.json").write_text(json.dumps({**rec, "win_rate": -1}))
+    assert run_cell("rsa", "L1", boards, registry, tmp_path)["win_rate"] == -1
+
+
+def test_report_writes_tables_and_figures(tmp_path, toy_meaning):
+    registry = MeaningRegistry()
+    registry.register("glove", toy_meaning)
+    boards = make_boards(BOARD_WORDS, range(2), SMALL_BOARD)
+    for s in ("baseline", "rsa"):
+        for l in ("L0", "L1"):
+            run_cell(s, l, boards, registry, tmp_path)
+    exact = exact_vs_approximate(toy_meaning, boards, vocab_size=16)
+    assert exact["n_boards"] == 2
+    assert 0 <= exact["speaker_tv"] <= 1 and 0 <= exact["listener_tv"] <= 1
+    assert exact["speaker_same_best"] in (0, 0.5, 1)
+    (tmp_path / "exact_vs_approx.json").write_text(json.dumps(exact))
+
+    summary = write_report(tmp_path).read_text(encoding="utf8")
+    assert "| rsa | L1 |" in summary and "Exact vs approximate" in summary
+    assert (tmp_path / "metrics.csv").exists()
+    assert (tmp_path / "figures" / "crossplay_win_rate.png").exists()
+
+
+def test_intervals_bracket_the_rate(toy_meaning, toy_board):
+    results = [play_game(SimilaritySpymaster(toy_meaning, NeighborCandidates(toy_meaning)),
+                         LiteralGuesser(toy_meaning), toy_board)] * 5
+    iv = intervals(results)
+    assert iv["win_rate_lo"] <= sum(r.won for r in results) / 5 <= iv["win_rate_hi"]
+
+
+def test_cell_name_is_filesystem_safe():
+    assert cell_name("a+b", "lm", None, "swow") == "aplusb__lm@swow"
