@@ -87,12 +87,26 @@ vocabulary.
 
 ```bash
 # 1. Tune alpha/beta per meaning model on development boards (seeds 5000+)
-python scripts/tune_rsa.py --meanings glove swow --n-boards 30          # -> results/tuning.json
-# 2. Cross-play, partner mismatch and exact-vs-approximate (test seeds 0+)
-python scripts/run_experiments.py --groups crossplay mismatch exact --n-boards 200
+python scripts/tune_rsa.py --meanings glove swow --n-boards 30 --alphas 10 20 40 80 --betas 1 5
+# 2. Cross-play, partner mismatch, matched SWOW and exact-vs-approximate (test seeds 0+)
+python scripts/run_experiments.py --groups crossplay mismatch swow-matched exact --n-boards 200
 # 3. LM conditions (slow on CPU, so fewer boards)
-python scripts/run_experiments.py --groups lm-crossplay --lm-boards 50
+python scripts/run_experiments.py --groups lm-crossplay --lm-boards 30
 ```
+
+Design choices that keep the comparison fair:
+
+- **Same boards everywhere.** Boards are drawn only from the 380 wordlist entries that
+  GloVe, Numberbatch and SWOW all know (`results/final/boards.json` lists the 16 dropped);
+  a speaker cannot see a card its model does not know, including the assassin.
+- **Per-model tuning.** alpha/beta are tuned separately for GloVe and SWOW on development
+  boards (seeds 5000+) and read from `results/tuning.json`.
+- **Matched and mismatched guessers.** The cross-play guessers use GloVe, so SWOW
+  speaker `a` is also run with SWOW guessers (`swow-matched`). In mismatched pairings the
+  speaker only gives clues the guesser's model knows (`clues_limited_to_listener_vocab`),
+  so mismatch measures differences in meaning rather than vocabulary coverage.
+- **Paired statistics.** `summary.md` reports per-board differences in clues used
+  against a reference condition, with bootstrap 95% intervals.
 
 Results go to `results/final/`: `cells/*.json` (metrics per speaker/listener pairing, with
 95% intervals and clue-style proxies), `games/*.jsonl` (every game), `summary.md` and
