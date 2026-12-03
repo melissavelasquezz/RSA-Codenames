@@ -15,7 +15,7 @@ from pathlib import Path
 
 from codenames_rsa.conditions import DATA_DIR, MeaningRegistry
 from codenames_rsa.eval import make_boards
-from codenames_rsa.eval.tuning import tune_alpha_beta
+from codenames_rsa.eval.tuning import load_board_meanings, shared_wordlist, tune_alpha_beta
 from codenames_rsa.game import load_wordlist
 
 
@@ -27,12 +27,16 @@ def main() -> None:
     p.add_argument("--alphas", type=float, nargs="+", default=[2, 5, 10, 20, 40])
     p.add_argument("--betas", type=float, nargs="+", default=[1, 2, 5, 10])
     p.add_argument("--wordlist", type=Path, default=DATA_DIR / "wordlists" / "codenames.txt")
+    p.add_argument("--board-meanings", nargs="+", default=["glove", "numberbatch", "swow"],
+                   help="boards use only words all of these models know")
     p.add_argument("--out", type=Path, default=Path("results") / "tuning.json")
     args = p.parse_args()
 
-    boards = make_boards(load_wordlist(args.wordlist),
-                         range(args.seed_offset, args.seed_offset + args.n_boards))
     registry = MeaningRegistry()
+    words, dropped = shared_wordlist(load_wordlist(args.wordlist),
+                                     load_board_meanings(registry, args.board_meanings))
+    print(f"{len(words)} board words ({len(dropped)} not known to every model)")
+    boards = make_boards(words, range(args.seed_offset, args.seed_offset + args.n_boards))
     out = json.loads(args.out.read_text()) if args.out.exists() else {}
     for key in args.meanings:
         print(f"Tuning {key} on {len(boards)} development boards")

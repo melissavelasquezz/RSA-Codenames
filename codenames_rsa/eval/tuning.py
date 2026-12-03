@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
-from typing import Sequence
+from typing import Iterable, Sequence
 
 from ..agents import LiteralGuesser, PragmaticGuesser, RSASpymaster
 from ..game import Board
@@ -26,6 +26,30 @@ from ..meaning import MeaningModel
 from ..rsa import NeighborCandidates, RSAConfig
 from .metrics import summarize
 from .simulate import run_matchup
+
+
+def shared_wordlist(words: Sequence[str], meanings: Iterable[MeaningModel]
+                    ) -> tuple[list[str], list[str]]:
+    """(kept, dropped): board words known to *every* meaning model.
+
+    A speaker cannot see cards its meaning model does not know (it would ignore an unknown
+    assassin), so boards are drawn only from words every compared model covers. Then every
+    condition plays the same boards, and none is handicapped by gaps in its vocabulary.
+    """
+    meanings = list(meanings)
+    kept = [w for w in words if all(w in m for m in meanings)]
+    return kept, [w for w in words if w not in kept]
+
+
+def load_board_meanings(registry, keys: Sequence[str]) -> list[MeaningModel]:
+    """The meaning models among `keys` whose data files exist (others are reported)."""
+    models = []
+    for key in keys:
+        try:
+            models.append(registry.get(key))
+        except FileNotFoundError:
+            print(f"  ! {key!r} unavailable; boards are not restricted to its vocabulary")
+    return models
 
 
 def _key(metrics: dict) -> tuple[float, float]:
