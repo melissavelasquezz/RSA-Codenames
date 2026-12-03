@@ -18,6 +18,7 @@ from .agents import (Guesser, LiteralGuesser, LMGuesser, LMSpymaster, PragmaticG
                      RSASpymaster, SimilaritySpymaster, Spymaster)
 from .meaning import (AssociationModel, EmbeddingModel, MeaningModel, load_swow_strengths,
                       train_swow_embeddings)
+from .meaning.swow_netset import has_netset_swow, load_netset_swow
 from .rsa import LMCandidates, NeighborCandidates, RSAConfig
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -77,11 +78,20 @@ class MeaningRegistry:
         if key == "swow":
             return self._load_swow_embeddings()
         if key == "swow-assoc":  # raw association strength, kept for comparison
-            return AssociationModel(load_swow_strengths(self._swow_strength_path()))
+            return AssociationModel(self._swow_strengths())
         raise KeyError(f"Unknown meaning model {key!r}")
 
     def _swow_strength_path(self) -> Path:
         return self.data_dir / "swow" / "strength.SWOW-EN.R123.csv"
+
+    def _swow_strengths(self) -> dict[str, dict[str, float]]:
+        """The official SWOW strength file if present, else the NetSet SWOW graph."""
+        if self._swow_strength_path().exists():
+            return load_swow_strengths(self._swow_strength_path())
+        if has_netset_swow(self.data_dir / "swow"):
+            return load_netset_swow(self.data_dir / "swow")
+        raise FileNotFoundError(2, "No SWOW data (strength CSV or NetSet adjacency.tsv)",
+                                str(self._swow_strength_path()))
 
     def _load_swow_embeddings(self) -> EmbeddingModel:
         """Learned SWOW embeddings, trained once and cached next to the strength file."""
@@ -89,8 +99,7 @@ class MeaningRegistry:
         if cache.exists():
             saved = np.load(cache)
             return EmbeddingModel(list(saved["words"]), saved["vectors"], name="swow")
-        model = train_swow_embeddings(
-            load_swow_strengths(self._swow_strength_path()), dim=self.swow_dim, name="swow")
+        model = train_swow_embeddings(self._swow_strengths(), dim=self.swow_dim, name="swow")
         np.savez_compressed(cache, words=np.array(model.words), vectors=model.vectors)
         return model
 
