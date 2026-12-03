@@ -44,13 +44,14 @@ def test_report_writes_tables_and_figures(tmp_path, toy_meaning):
     exact = exact_vs_approximate(toy_meaning, boards, vocab_size=16)
     assert exact["n_boards"] == 2
     assert 0 <= exact["speaker_tv"] <= 1 and 0 <= exact["listener_tv"] <= 1
-    assert exact["speaker_same_best"] in (0, 0.5, 1)
+    assert exact["speaker_regret"] >= 0 and 0 <= exact["speaker_optimal"] <= 1
     (tmp_path / "exact_vs_approx.json").write_text(json.dumps(exact))
 
     summary = write_report(tmp_path).read_text(encoding="utf8")
     assert "| rsa | L1 |" in summary and "Exact vs approximate" in summary
+    assert "| rsa__L0 | baseline__L0 | 2 |" in summary  # paired comparison
     assert (tmp_path / "metrics.csv").exists()
-    assert (tmp_path / "figures" / "crossplay_win_rate.png").exists()
+    assert (tmp_path / "figures" / "crossplay_clues.png").exists()
 
 
 def test_intervals_bracket_the_rate(toy_meaning, toy_board):
@@ -62,3 +63,15 @@ def test_intervals_bracket_the_rate(toy_meaning, toy_board):
 
 def test_cell_name_is_filesystem_safe():
     assert cell_name("a+b", "lm", None, "swow") == "aplusb__lm@swow"
+
+
+def test_mismatched_speaker_only_uses_clues_the_guesser_knows(toy_meaning):
+    import numpy as np
+    from codenames_rsa.agents import RSASpymaster
+    from codenames_rsa.eval.experiments import restrict_clues_to
+    from codenames_rsa.meaning import EmbeddingModel
+
+    listener = EmbeddingModel(["sea", "river"], np.eye(2))
+    spymaster = RSASpymaster(toy_meaning, NeighborCandidates(toy_meaning, vocabulary=None))
+    assert restrict_clues_to(spymaster, listener)
+    assert spymaster.speaker.candidates.vocabulary == {"sea", "river"}

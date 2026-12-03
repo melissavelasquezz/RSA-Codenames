@@ -54,6 +54,22 @@ def cell_name(speaker: str, listener: str, speaker_meaning: str | None = None,
     return f"{s}__{l}".replace("+", "plus")
 
 
+def restrict_clues_to(spymaster: Spymaster, listener_model: MeaningModel) -> bool:
+    """Limit a neighbor-candidate spymaster to clue words the guesser's model knows.
+
+    Without this, a partner-mismatch run mostly measures vocabulary coverage (a GloVe
+    speaker's clue missing from SWOW's ~11k words forces a random guess), not differences
+    in meaning. People likewise only give clues their partner knows. Returns True if applied.
+    """
+    owner = getattr(spymaster, "speaker", spymaster)  # RSASpymaster wraps a PragmaticSpeaker
+    cands = getattr(owner, "candidates", None)
+    if not isinstance(cands, NeighborCandidates):
+        return False
+    base = cands.vocabulary if cands.vocabulary is not None else common_clue_words()
+    cands.vocabulary = frozenset(w for w in base if w in listener_model)
+    return True
+
+
 def uses_lm(speaker: str, listener: str) -> bool:
     s, l = SPEAKER_CONDITIONS[speaker], LISTENER_CONDITIONS[listener]
     return s.kind == "lm" or s.candidates == "lm" or l.kind == "lm"
@@ -102,6 +118,8 @@ def run_cell(
                                speaker_meaning, lm=lm)
     guesser = make_guesser(listener, registry, config_for(l_key, tuning),
                            listener_meaning, lm=lm)
+    restricted = (s_key is not None and l_key is not None and s_key != l_key
+                  and restrict_clues_to(spymaster, registry.get(l_key)))
 
     games_path = out_dir / "games" / f"{name}.jsonl"
     games_path.unlink(missing_ok=True)  # a partial file from an interrupted run
@@ -117,6 +135,7 @@ def run_cell(
         "speaker_meaning": s_key, "listener_meaning": l_key,
         "lm": lm if uses_lm(speaker, listener) else None,
         "seconds": round(seconds, 1),
+        "clues_limited_to_listener_vocab": restricted,
         **summarize(results),
         **intervals(results),
         **clue_style_summary(results, registry.get(s_key) if s_key else None),
@@ -165,7 +184,12 @@ def exact_vs_approximate(
 
     Reported per role (speaker S1, listener L1, mean over boards):
       tv / kl / pruned_mass  distance between the two distributions (see `divergences`);
-      same_best              1 if both pick the same clue (S1) or target set (L1).
+      speaker_regret         exact expected turn value of the exact best clue minus that of
+                             the clue the approximate speaker picks (0 = just as good; ties
+                             between equally good clues are common, so this is more
+                             meaningful than whether the two pick the same word);
+      speaker_optimal        1 if that regret is ~0;
+      listener_same_best     1 if both listeners pick the same target set.
     L1 is evaluated on the clue the exact speaker gives.
     """
     approx_cfg = config or RSAConfig()
@@ -189,8 +213,11 @@ def exact_vs_approximate(
         state = GameState(board)
         s_view, l_view = state.spymaster_view(), state.guesser_view()
         sd = speaker_divergence(exact_s, approx_s, s_view)
-        clue = exact_s.distribution(s_view).best()
-        sd["same_best"] = float(clue == approx_s.distribution(s_view).best())
+        exact_dist = exact_s.distribution(s_view)
+        clue = exact_dist.best()
+        utility = dict(zip(exact_dist.clues, exact_dist.utilities))
+        regret = float(exact_dist.utilities.max() - utility[approx_s.distribution(s_view).best()])
+        sd["regret"], sd["optimal"] = regret, float(regret < 1e-9)
         ld = listener_divergence(exact_l, approx_l, l_view, clue)
         ep, ap = exact_l.posterior(l_view, clue), approx_l.posterior(l_view, clue)
         ld["same_best"] = float(ep.hypotheses[int(np.argmax(ep.probs))]
