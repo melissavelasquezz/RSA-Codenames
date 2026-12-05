@@ -1,0 +1,26 @@
+{
+  "n_words": 380,
+  "dropped": [
+    "antarctica",
+    "atlantis",
+    "aztec",
+    "beijing",
+    "bermuda",
+    "centaur",
+    "czech",
+    "greece",
+    "himalayas",
+    "moscow",
+    "olympus",
+    "pants",
+    "roulette",
+    "smuggler",
+    "tokyo",
+    "undertaker"
+  ],
+  "board_meanings": [
+    "glove",
+    "numberbatch",
+    "swow"
+  ]
+}

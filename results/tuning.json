@@ -1,0 +1,146 @@
+{
+  "glove": {
+    "alpha": 80.0,
+    "beta": 1.0,
+    "alpha_search": [
+      {
+        "alpha": 10.0,
+        "n_games": 30,
+        "win_rate": 1.0,
+        "clues_to_completion": 7.3,
+        "cards_per_clue": 1.2328767123287672,
+        "assassin_rate": 0.0,
+        "opponent_rate": 0.0,
+        "neutral_rate": 0.007352941176470588
+      },
+      {
+        "alpha": 20.0,
+        "n_games": 30,
+        "win_rate": 1.0,
+        "clues_to_completion": 4.8,
+        "cards_per_clue": 1.875,
+        "assassin_rate": 0.0,
+        "opponent_rate": 0.0,
+        "neutral_rate": 0.01098901098901099
+      },
+      {
+        "alpha": 40.0,
+        "n_games": 30,
+        "win_rate": 1.0,
+        "clues_to_completion": 3.966666666666667,
+        "cards_per_clue": 2.26890756302521,
+        "assassin_rate": 0.0,
+        "opponent_rate": 0.0,
+        "neutral_rate": 0.03571428571428571
+      },
+      {
+        "alpha": 80.0,
+        "n_games": 30,
+        "win_rate": 1.0,
+        "clues_to_completion": 3.7333333333333334,
+        "cards_per_clue": 2.4107142857142856,
+        "assassin_rate": 0.0,
+        "opponent_rate": 0.0,
+        "neutral_rate": 0.03225806451612903
+      }
+    ],
+    "beta_search": [
+      {
+        "beta": 1.0,
+        "n_games": 30,
+        "win_rate": 1.0,
+        "clues_to_completion": 3.7333333333333334,
+        "cards_per_clue": 2.4107142857142856,
+        "assassin_rate": 0.0,
+        "opponent_rate": 0.0,
+        "neutral_rate": 0.02527075812274368
+      },
+      {
+        "beta": 5.0,
+        "n_games": 30,
+        "win_rate": 1.0,
+        "clues_to_completion": 3.7666666666666666,
+        "cards_per_clue": 2.3893805309734515,
+        "assassin_rate": 0.0,
+        "opponent_rate": 0.0035842293906810036,
+        "neutral_rate": 0.02867383512544803
+      }
+    ],
+    "dev_seeds": [
+      5000,
+      5030
+    ]
+  },
+  "swow": {
+    "alpha": 80.0,
+    "beta": 5.0,
+    "alpha_search": [
+      {
+        "alpha": 10.0,
+        "n_games": 30,
+        "win_rate": 1.0,
+        "clues_to_completion": 7.3,
+        "cards_per_clue": 1.2328767123287672,
+        "assassin_rate": 0.0,
+        "opponent_rate": 0.0,
+        "neutral_rate": 0.0
+      },
+      {
+        "alpha": 20.0,
+        "n_games": 30,
+        "win_rate": 1.0,
+        "clues_to_completion": 4.833333333333333,
+        "cards_per_clue": 1.8620689655172413,
+        "assassin_rate": 0.0,
+        "opponent_rate": 0.0,
+        "neutral_rate": 0.01818181818181818
+      },
+      {
+        "alpha": 40.0,
+        "n_games": 30,
+        "win_rate": 1.0,
+        "clues_to_completion": 3.9,
+        "cards_per_clue": 2.3076923076923075,
+        "assassin_rate": 0.0,
+        "opponent_rate": 0.0,
+        "neutral_rate": 0.01818181818181818
+      },
+      {
+        "alpha": 80.0,
+        "n_games": 30,
+        "win_rate": 1.0,
+        "clues_to_completion": 3.466666666666667,
+        "cards_per_clue": 2.5961538461538463,
+        "assassin_rate": 0.0,
+        "opponent_rate": 0.0,
+        "neutral_rate": 0.03914590747330961
+      }
+    ],
+    "beta_search": [
+      {
+        "beta": 1.0,
+        "n_games": 30,
+        "win_rate": 1.0,
+        "clues_to_completion": 3.466666666666667,
+        "cards_per_clue": 2.5961538461538463,
+        "assassin_rate": 0.0,
+        "opponent_rate": 0.0,
+        "neutral_rate": 0.03571428571428571
+      },
+      {
+        "beta": 5.0,
+        "n_games": 30,
+        "win_rate": 1.0,
+        "clues_to_completion": 3.3666666666666667,
+        "cards_per_clue": 2.6732673267326734,
+        "assassin_rate": 0.0,
+        "opponent_rate": 0.007220216606498195,
+        "neutral_rate": 0.018050541516245487
+      }
+    ],
+    "dev_seeds": [
+      5000,
+      5030
+    ]
+  }
+}
