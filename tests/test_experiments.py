@@ -75,3 +75,20 @@ def test_mismatched_speaker_only_uses_clues_the_guesser_knows(toy_meaning):
     spymaster = RSASpymaster(toy_meaning, NeighborCandidates(toy_meaning, vocabulary=None))
     assert restrict_clues_to(spymaster, listener)
     assert spymaster.speaker.candidates.vocabulary == {"sea", "river"}
+
+
+def test_interrupted_cell_resumes_from_logged_games(tmp_path, toy_meaning):
+    registry = MeaningRegistry()
+    registry.register("glove", toy_meaning)
+    boards = make_boards(BOARD_WORDS, range(4), SMALL_BOARD)
+    full = run_cell("rsa", "L0", boards, registry, tmp_path / "a")
+
+    # Simulate an interruption after two games plus a half-written line.
+    games = (tmp_path / "a" / "games" / "rsa__L0.jsonl").read_text().splitlines()
+    part = tmp_path / "b" / "games" / "rsa__L0.jsonl"
+    part.parent.mkdir(parents=True)
+    part.write_text("\n".join(games[:2]) + "\n" + games[2][:40])
+    resumed = run_cell("rsa", "L0", boards, registry, tmp_path / "b")
+    assert len(part.read_text().splitlines()) == 4
+    for k in ("n_games", "win_rate", "clues_to_completion"):
+        assert resumed[k] == full[k]

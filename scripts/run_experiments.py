@@ -82,6 +82,8 @@ def main() -> None:
                    help="boards use only words all of these models know")
     p.add_argument("--out", type=Path, default=Path("results") / "final")
     p.add_argument("--report-only", action="store_true")
+    p.add_argument("--only", nargs="+", default=None, metavar="CELL",
+                   help="run only these cells, e.g. b__L0 aplusb__L0 c__lm (names as in cells/)")
     args = p.parse_args()
 
     if not args.report_only:
@@ -133,6 +135,8 @@ def run(args) -> None:
                 if not available(registry, s_key or SPEAKER_CONDITIONS[speaker].meaning):
                     continue
                 name = cell_name(speaker, listener, s_key, lm_key)
+                if args.only and name not in args.only:
+                    continue
                 print(f"[{group}] {name} on {n} boards ...", flush=True)
                 rec = run_cell(speaker, listener, boards, registry, args.out, tuning,
                                speaker_meaning=s_key, listener_meaning=lm_key, lm=args.lm,

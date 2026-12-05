@@ -20,7 +20,8 @@ import numpy as np
 from ..agents import Guesser, Spymaster
 from ..conditions import (DEFAULT_LM, LISTENER_CONDITIONS, SPEAKER_CONDITIONS,
                           MeaningRegistry, make_guesser, make_spymaster)
-from ..game import Board, GameResult, GameState
+from ..game import Board, CardType, Clue, GameResult, GameState, TurnRecord
+from ..game.state import GuessRecord
 from ..meaning import EmbeddingModel, MeaningModel
 from ..rsa import (FixedVocabCandidates, NeighborCandidates, PragmaticListener,
                    PragmaticSpeaker, RSAConfig)
@@ -122,13 +123,18 @@ def run_cell(
                   and restrict_clues_to(spymaster, registry.get(l_key)))
 
     games_path = out_dir / "games" / f"{name}.jsonl"
-    games_path.unlink(missing_ok=True)  # a partial file from an interrupted run
+    done = load_games(games_path, {b.seed for b in boards})  # resume an interrupted cell
+    todo = [b for b in boards if b.seed not in done]
+    if done:
+        print(f"  resuming: {len(done)} games already played, {len(todo)} to go", flush=True)
     start = time.perf_counter()
-    results = run_matchup(spymaster, guesser, boards, games_path,
-                          tags={"experiment": experiment, "speaker_condition": speaker,
-                                "listener_condition": listener, "speaker_meaning": s_key,
-                                "listener_meaning": l_key, "lm": lm})
-    seconds = time.perf_counter() - start
+    new = run_matchup(spymaster, guesser, todo, games_path,
+                      tags={"experiment": experiment, "speaker_condition": speaker,
+                            "listener_condition": listener, "speaker_meaning": s_key,
+                            "listener_meaning": l_key, "lm": lm})
+    seconds = time.perf_counter() - start + sum(s for _, s in done.values())
+    played = {b.seed: r for b, r in zip(todo, new)}
+    results = [done[b.seed][0] if b.seed in done else played[b.seed] for b in boards]
 
     record = {
         "cell": name, "experiment": experiment, "speaker": speaker, "listener": listener,
@@ -144,6 +150,39 @@ def run_cell(
     metrics_path.parent.mkdir(parents=True, exist_ok=True)
     metrics_path.write_text(json.dumps(record, indent=2))
     return record
+
+
+def game_from_dict(d: dict) -> GameResult:
+    """Rebuild a GameResult from one line of a games/*.jsonl log."""
+    turns = [TurnRecord(Clue(t["clue"]["word"], t["clue"]["number"]),
+                        [GuessRecord(g["index"], g["word"], CardType(g["type"]))
+                         for g in t["guesses"]])
+             for t in d["turns"]]
+    return GameResult(board=Board.from_dict(d["board"]), won=d["won"],
+                      hit_assassin=d["hit_assassin"], n_clues=d["n_clues"], turns=turns)
+
+
+def load_games(path: Path, seeds: set[int]) -> dict[int, tuple[GameResult, float]]:
+    """Games already logged for these board seeds: {seed: (result, seconds)}.
+
+    Lets an interrupted cell continue where it stopped (LM games take minutes each). The
+    log is rewritten without lines for other seeds and without a line cut off mid-write,
+    so new games can be appended safely.
+    """
+    if not path.exists():
+        return {}
+    kept, done = [], {}
+    for line in path.read_text(encoding="utf8").splitlines():
+        try:
+            d = json.loads(line)
+            seed = d["board"]["seed"]
+        except (json.JSONDecodeError, KeyError):
+            continue  # a line cut off when the run was interrupted
+        if seed in seeds and seed not in done:
+            done[seed] = (game_from_dict(d), float(d.get("seconds", 0.0)))
+            kept.append(line)
+    path.write_text("".join(l + "\n" for l in kept), encoding="utf8")
+    return done
 
 
 def intervals(results: Sequence[GameResult], z: float = 1.96) -> dict[str, float]:
