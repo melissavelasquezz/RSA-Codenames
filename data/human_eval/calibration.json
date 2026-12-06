@@ -1,0 +1,157 @@
+{
+  "study_id": "calibration",
+  "wordlist": "data/wordlists/codenames.txt",
+  "max_clues": 12,
+  "participants": {
+    "P01": {
+      "id": "P01",
+      "blocks": [
+        {
+          "seed": 1004,
+          "condition": "human"
+        },
+        {
+          "seed": 1002,
+          "condition": "human"
+        },
+        {
+          "seed": 1001,
+          "condition": "human"
+        },
+        {
+          "seed": 1000,
+          "condition": "human"
+        },
+        {
+          "seed": 1005,
+          "condition": "human"
+        },
+        {
+          "seed": 1003,
+          "condition": "human"
+        }
+      ],
+      "pilot": false
+    },
+    "P02": {
+      "id": "P02",
+      "blocks": [
+        {
+          "seed": 1002,
+          "condition": "human"
+        },
+        {
+          "seed": 1003,
+          "condition": "human"
+        },
+        {
+          "seed": 1005,
+          "condition": "human"
+        },
+        {
+          "seed": 1000,
+          "condition": "human"
+        },
+        {
+          "seed": 1004,
+          "condition": "human"
+        },
+        {
+          "seed": 1001,
+          "condition": "human"
+        }
+      ],
+      "pilot": false
+    },
+    "P03": {
+      "id": "P03",
+      "blocks": [
+        {
+          "seed": 1002,
+          "condition": "human"
+        },
+        {
+          "seed": 1003,
+          "condition": "human"
+        },
+        {
+          "seed": 1001,
+          "condition": "human"
+        },
+        {
+          "seed": 1004,
+          "condition": "human"
+        },
+        {
+          "seed": 1005,
+          "condition": "human"
+        },
+        {
+          "seed": 1000,
+          "condition": "human"
+        }
+      ],
+      "pilot": false
+    },
+    "P04": {
+      "id": "P04",
+      "blocks": [
+        {
+          "seed": 1000,
+          "condition": "human"
+        },
+        {
+          "seed": 1002,
+          "condition": "human"
+        },
+        {
+          "seed": 1003,
+          "condition": "human"
+        },
+        {
+          "seed": 1005,
+          "condition": "human"
+        },
+        {
+          "seed": 1004,
+          "condition": "human"
+        },
+        {
+          "seed": 1001,
+          "condition": "human"
+        }
+      ],
+      "pilot": false
+    },
+    "P05": {
+      "id": "P05",
+      "blocks": [
+        {
+          "seed": 1003,
+          "condition": "human"
+        },
+        {
+          "seed": 1005,
+          "condition": "human"
+        },
+        {
+          "seed": 1004,
+          "condition": "human"
+        },
+        {
+          "seed": 1000,
+          "condition": "human"
+        },
+        {
+          "seed": 1002,
+          "condition": "human"
+        },
+        {
+          "seed": 1001,
+          "condition": "human"
+        }
+      ],
+      "pilot": false
+    }
+  }
+}
