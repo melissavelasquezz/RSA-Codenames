@@ -14,6 +14,9 @@ Environment overrides (mainly for tests):
     CODENAMES_SCHEDULE   schedule JSON   (default data/human_eval/schedule.json)
     CODENAMES_STUDY_LOG  log file        (default results/human_eval/<study_id>.jsonl)
     CODENAMES_DATA_DIR   data directory  (default data/)
+    CODENAMES_TUNING     tuned alpha/beta from scripts/tune_rsa.py (default results/tuning.json)
+    CODENAMES_BOARD_MEANINGS  boards use only words all of these meaning models know
+                              (default "glove numberbatch swow", as in run_experiments.py)
 """
 
 from __future__ import annotations
@@ -24,8 +27,11 @@ from pathlib import Path
 
 import streamlit as st
 
-from codenames_rsa.conditions import DATA_DIR, MeaningRegistry, make_spymaster
-from codenames_rsa.game import CardType, Clue, generate_board, load_wordlist
+from codenames_rsa.conditions import (DATA_DIR, SPEAKER_CONDITIONS, MeaningRegistry,
+                                      make_spymaster)
+from codenames_rsa.eval.experiments import config_for, load_tuning
+from codenames_rsa.eval.tuning import load_board_meanings, shared_wordlist
+from codenames_rsa.game import Board, CardType, Clue, generate_board, load_wordlist
 from codenames_rsa.human_eval import (HUMAN, RATING_SCALE, HumanGame, Phase, Schedule,
                                       StudyLogger, load_events)
 
@@ -67,22 +73,30 @@ def load_schedule(path: str) -> Schedule:
 
 
 @st.cache_resource
-def load_words(path: str) -> list[str]:
-    return load_wordlist(path)
-
-
-@st.cache_resource
 def get_registry(data_dir: str) -> MeaningRegistry:
     return MeaningRegistry(Path(data_dir))
 
 
+@st.cache_resource(show_spinner="Preparing the boards (first time only)...")
+def load_words(path: str, data_dir: str, board_meanings: tuple[str, ...]) -> list[str]:
+    """The board vocabulary of the automated experiments: wordlist entries that every
+    meaning model in `board_meanings` knows (models without data files are skipped)."""
+    models = load_board_meanings(get_registry(data_dir), board_meanings)
+    return shared_wordlist(load_wordlist(path), models)[0]
+
+
 @st.cache_resource(show_spinner="Loading the spymaster (first time only)...")
-def get_spymaster(condition: str, data_dir: str):
-    return make_spymaster(condition, get_registry(data_dir))
+def get_spymaster(condition: str, data_dir: str, tuning_path: str):
+    """The spymaster with the alpha/beta tuned for its meaning model, as in the experiments."""
+    config = config_for(SPEAKER_CONDITIONS[condition].meaning, load_tuning(tuning_path))
+    return make_spymaster(condition, get_registry(data_dir), config)
 
 
 schedule_path = resolve(os.environ.get("CODENAMES_SCHEDULE", "data/human_eval/schedule.json"))
 data_dir = str(resolve(os.environ.get("CODENAMES_DATA_DIR", DATA_DIR)))
+tuning_path = str(resolve(os.environ.get("CODENAMES_TUNING", "results/tuning.json")))
+board_meanings = tuple(os.environ.get("CODENAMES_BOARD_MEANINGS",
+                                      "glove numberbatch swow").split())
 st.set_page_config(page_title="Codenames study", layout="wide")
 st.markdown("""<style>
 div[data-testid="stButton"] button {min-height: 64px; font-weight: 600; text-transform: uppercase;}
@@ -111,14 +125,17 @@ def load_block(index: int) -> None:
         ss.game = None
         return
     block = participant.blocks[index]
-    board = generate_board(load_words(str(resolve(schedule.wordlist))), block.seed)
     log = StudyLogger(log_path, study_id=schedule.study_id, participant=ss.pid, block=index,
                       seed=block.seed, condition=block.condition, pilot=participant.pilot)
     previous = [e for e in load_events(log_path, ss.pid) if e.get("block") == index]
-    if any(e["event"] == "game_start" for e in previous):
-        ss.game = HumanGame.replay(board, schedule.max_clues, previous, log=log)
+    started = next((e for e in previous if e["event"] == "game_start"), None)
+    if started:  # resume on the logged board, whatever the board vocabulary is now
+        ss.game = HumanGame.replay(Board.from_dict(started["board"]), schedule.max_clues,
+                                   previous, log=log)
         log("resume")
     else:
+        words = load_words(str(resolve(schedule.wordlist)), data_dir, board_meanings)
+        board = generate_board(words, block.seed)
         ss.game = HumanGame(board, schedule.max_clues, log=log)
         ss.game.start()
 
@@ -212,11 +229,13 @@ def render_human_spymaster(game: HumanGame) -> None:
 
 def render_ai_clue(game: HumanGame, condition: str) -> None:
     with st.spinner("The spymaster is thinking..."):
-        spymaster = get_spymaster(condition, data_dir)
+        spymaster = get_spymaster(condition, data_dir, tuning_path)
         spymaster.reset(game.board)  # shared across sessions; reset before every use
         started = time.time()
         clue = spymaster.give_clue(game.state.spymaster_view())
-    game.give_clue(clue, spymaster_seconds=round(time.time() - started, 3))
+    config = getattr(getattr(spymaster, "speaker", None), "config", None)  # RSA only
+    used = {"alpha": config.alpha, "beta": config.beta} if config else {}
+    game.give_clue(clue, spymaster_seconds=round(time.time() - started, 3), **used)
 
 
 def render_game(game: HumanGame) -> None:

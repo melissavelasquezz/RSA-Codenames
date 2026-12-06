@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 pytest.importorskip("streamlit")
+import streamlit as st  # noqa: E402
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from codenames_rsa.human_eval import load_events, make_schedule  # noqa: E402
@@ -35,6 +36,7 @@ def study(tmp_path, monkeypatch):
     monkeypatch.setenv("CODENAMES_SCHEDULE", str(tmp_path / "s.json"))
     monkeypatch.setenv("CODENAMES_STUDY_LOG", str(tmp_path / "log.jsonl"))
     monkeypatch.setenv("CODENAMES_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("CODENAMES_TUNING", str(tmp_path / "tuning.json"))  # absent: defaults
     return tmp_path
 
 
@@ -141,3 +143,31 @@ def test_refresh_resumes_same_board(study):
     assert f"{clue_before['word'].upper()} · {clue_before['number']}" in page_text(at)
     game = at.session_state["game"]
     assert game.state.revealed == guessed and game.phase == phase_before
+
+
+def test_rsa_spymaster_uses_tuned_alpha_beta(study, monkeypatch):
+    (study / "tuning.json").write_text('{"glove": {"alpha": 33.0, "beta": 2.0}}')
+    make_schedule("test", ["rsa"], n_participants=1, n_boards=1,
+                  wordlist=str(study / "words.txt"), max_clues=3).save(study / "rsa.json")
+    monkeypatch.setenv("CODENAMES_SCHEDULE", str(study / "rsa.json"))
+    start("P01")
+    clue = next(e for e in load_events(study / "log.jsonl", "P01") if e["event"] == "clue")
+    assert (clue["alpha"], clue["beta"]) == (33.0, 2.0)
+
+
+def test_boards_use_only_words_the_meaning_models_know(study):
+    unknown = [f"mystery{c}" for c in "abcdefghij"]  # not in the toy embeddings
+    (study / "words.txt").write_text("\n".join(unknown + BOARD_WORDS))
+    start("P01")
+    board = next(e for e in load_events(study / "log.jsonl", "P01")
+                 if e["event"] == "game_start")["board"]
+    assert len(board["words"]) == 25 and not set(board["words"]) & set(unknown)
+
+
+def test_resume_keeps_logged_board_if_vocabulary_changes(study):
+    at = start("P01")
+    words_before = at.session_state["game"].board.words
+    (study / "words.txt").write_text("\n".join(reversed(BOARD_WORDS)))
+    st.cache_resource.clear()  # as after restarting the server
+    at = start("P01")
+    assert at.session_state["game"].board.words == words_before

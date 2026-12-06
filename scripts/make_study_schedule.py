@@ -1,7 +1,7 @@
 """Create the counterbalanced human-study schedule read by human_eval/app.py.
 
-    # pilot (5) + main study (20), two AI spymaster conditions, 6 boards each
-    python scripts/make_study_schedule.py --conditions baseline rsa --pilot 5 --participants 20
+    # pilot (5) + main study (10), two AI spymaster conditions, 6 boards each
+    python scripts/make_study_schedule.py --conditions baseline rsa --pilot 5 --participants 10
 
     # human-human calibration rounds on the same boards
     python scripts/make_study_schedule.py --conditions human --participants 5 \
@@ -22,7 +22,7 @@ def main() -> None:
     p.add_argument("--study-id", default="main")
     p.add_argument("--conditions", nargs="+", default=["baseline", "rsa"],
                    choices=[*SPEAKER_CONDITIONS, HUMAN])
-    p.add_argument("--participants", type=int, default=20)
+    p.add_argument("--participants", type=int, default=10)
     p.add_argument("--pilot", type=int, default=5)
     p.add_argument("--boards", type=int, default=6,
                    help="boards per participant (a multiple of the number of conditions)")

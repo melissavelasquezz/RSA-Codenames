@@ -124,8 +124,8 @@ for the human-human calibration rounds: a human spymaster types the clue on the 
 and hands it over.
 
 ```bash
-# 1. Schedule: 5 pilot (PILOT01..) + 20 main (P01..) participants, 6 boards each
-python scripts/make_study_schedule.py --conditions baseline rsa --pilot 5 --participants 20
+# 1. Schedule: 5 pilot (PILOT01..) + 10 main (P01..) participants, 6 boards each
+python scripts/make_study_schedule.py --conditions baseline rsa --pilot 5 --participants 10
 # Human-human calibration on the same boards (same --seed-offset)
 python scripts/make_study_schedule.py --conditions human --pilot 0 --participants 5 \
     --study-id calibration --out data/human_eval/calibration.json
@@ -143,6 +143,10 @@ Logs go to `results/human_eval/<study_id>.jsonl` (git-ignored). Each event (`gam
 `clue`, `guess` with response time, `turn_end`, `rating`, `game_end`, `resume`) carries the
 participant, board, seed, condition and pilot flag. AI clues are generated live, so the
 GloVe/SWOW/LM data for the scheduled conditions must be present on the study machine.
+
+The study matches the automated evaluation: spymasters use the per-model alpha/beta from
+`results/tuning.json` (logged on each RSA clue), and boards are drawn only from the
+wordlist entries GloVe, Numberbatch and SWOW all know.
 
 ## Status / TODO
 
