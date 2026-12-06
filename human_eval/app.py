@@ -50,8 +50,15 @@ TURN_END_MESSAGES = {
 INSTRUCTIONS = """
 You are the **guesser** in a one-team game of Codenames.
 
-- Each clue is one word and a number, e.g. **WATER · 2**: the spymaster is pointing at
-  2 of the words on the board.
+The board has 25 words. Some of them are secretly **blue**, and your job is to find them.
+A spymaster who can see which words are blue gives you clues.
+
+- Each clue is **one word and a number**. The word is related in meaning to some of the
+  blue words, and the number says how many blue words it points at.
+- **Example:** the clue **WATER · 2** means two blue words on the board have something to
+  do with water. If the board has OCEAN, RIVER, PIANO and DOCTOR, the spymaster most
+  likely means OCEAN and RIVER.
+- The clue word itself is never on the board.
 - Click words to guess them. You get **at most as many guesses as the number**.
 - A **blue** card is correct and you may keep guessing. Any other card ends the turn.
   The **black** card is the assassin and ends the game.
