@@ -67,6 +67,38 @@ A spymaster who can see which words are blue gives you clues.
 
 Try to clear all blue words in as few clues as possible.
 """
+HUMAN_INSTRUCTIONS = """
+You are a **team of two** in a one-team game of Codenames: one of you is the
+**spymaster** and the other is the **guesser**. You share this device and pass it back and
+forth.
+
+The board has 25 words. Some of them are secretly **blue**, and your team's job is to find
+them. Only the spymaster can see which words are blue.
+
+**Spymaster**
+- When it is your turn, the screen shows the board with coloured borders: blue = your
+  team, red = opponent, tan = neutral, black = the assassin. Make sure the guesser cannot
+  see it.
+- Type a clue of **one word and a number**. The word should be related in meaning to some
+  of the blue words, and the number says how many blue words it points at.
+- **Example:** if the blue words include OCEAN and RIVER, you could give **WATER · 2**.
+  Avoid clues that also fit red words or the black word.
+- The clue cannot be a word on the board, contain or sit inside a board word, or share a
+  root with one (for SNOW, neither SNOW nor SNOWY is allowed). The app rejects such clues.
+- Once you give the clue, hand the device to the guesser. Do not say anything else or
+  give hints while they guess.
+
+**Guesser**
+- Press the button to show the board, then click words to guess them. You get **at most
+  as many guesses as the number**.
+- A **blue** card is correct and you may keep guessing. Any other card ends the turn.
+  The **black** card is the assassin and ends the game.
+- You may end a turn early after at least one guess.
+- After each clue, rate how much it made sense to you. Then **hand the device back to the
+  spymaster before pressing Continue**, because the next screen shows the key.
+
+Try to clear all blue words in as few clues as possible.
+"""
 
 
 def resolve(path: str | Path) -> Path:
@@ -216,7 +248,9 @@ def render_clue(game: HumanGame) -> None:
 
 def render_start() -> None:
     st.title("Codenames study")
-    st.markdown(INSTRUCTIONS)
+    pass_and_play = all(b.condition == HUMAN for p in schedule.participants.values()
+                        for b in p.blocks)
+    st.markdown(HUMAN_INSTRUCTIONS if pass_and_play else INSTRUCTIONS)
     st.text_input("Participant ID", key="pid_input")
     st.button("Start", key="start", on_click=on_start, type="primary")
 
@@ -286,6 +320,9 @@ def render_game(game: HumanGame) -> None:
         rating_key = f"rating-{ss.block_idx}-{len(game.state.turns)}"
         st.radio("Did this clue make sense?", RATING_SCALE, index=None, horizontal=True,
                  format_func=RATING_LABELS.get, key=rating_key)
+        if block.condition == HUMAN and not game.state.over:
+            st.caption("Hand the device back to the spymaster before pressing Continue: "
+                       "the next screen shows the key.")
         st.button("Continue", key="submit-rating", type="primary",
                   disabled=ss.get(rating_key) is None,
                   on_click=guarded, args=(lambda: game.rate(ss[rating_key]),))

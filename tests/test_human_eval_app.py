@@ -171,3 +171,14 @@ def test_resume_keeps_logged_board_if_vocabulary_changes(study):
     st.cache_resource.clear()  # as after restarting the server
     at = start("P01")
     assert at.session_state["game"].board.words == words_before
+
+
+def test_start_screen_instructions_match_schedule(study, monkeypatch):
+    at = AppTest.from_file(APP, default_timeout=60).run()  # mixed AI/human schedule
+    assert "one-team game" in page_text(at) and "team of two" not in page_text(at)
+
+    make_schedule("calibration", ["human"], n_participants=1, n_boards=2,
+                  wordlist=str(study / "words.txt"), max_clues=3).save(study / "cal.json")
+    monkeypatch.setenv("CODENAMES_SCHEDULE", str(study / "cal.json"))
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    assert "team of two" in page_text(at) and "Spymaster" in page_text(at)
