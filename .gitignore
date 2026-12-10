@@ -11,6 +11,4 @@ data/swow/*
 !data/embeddings/.gitkeep
 !data/swow/.gitkeep
 
-# Experiment output
-results/*
-!results/.gitkeep
+

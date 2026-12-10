@@ -1,0 +1,5 @@
+condition,reference,measure,n_participants,mean_diff,lo,hi
+rsa,baseline,clues per board (loss = cap),10,-0.09999999999999983,-0.5675,0.4
+rsa,baseline,win rate,10,0.06666666666666667,-0.1,0.2
+rsa,baseline,cards per clue,10,0.1838739855599993,0.046316160837759704,0.32253198572939307
+rsa,baseline,clue rating (1-5),10,0.1486758385751147,-0.115981970796845,0.3721761750742507
