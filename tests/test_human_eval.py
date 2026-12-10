@@ -183,3 +183,32 @@ def test_log_analysis_by_condition(tmp_path, toy_board):
 
 def test_board_dict_round_trip(toy_board):
     assert Board.from_dict(toy_board.to_dict()) == toy_board
+
+
+def test_report_files_exclude_pilot(tmp_path):
+    import csv
+
+    from codenames_rsa.game import CardType as T, GameResult
+    from codenames_rsa.human_eval import BlockRecord
+    from codenames_rsa.human_eval.report import write_human_report
+
+    board = Board(words=("x", "y"), types=(T.TEAM, T.ASSASSIN), seed=1)
+
+    def rec(pid, block, condition, won, n_clues, rating, pilot=False):
+        return BlockRecord(pid, block, condition, pilot,
+                           GameResult(board, won, not won, n_clues), True, 12, [1.0], [rating])
+
+    records = [rec("P01", 0, "baseline", True, 6, 2), rec("P01", 1, "rsa", True, 4, 4),
+               rec("P02", 0, "baseline", False, 3, 2), rec("P02", 1, "rsa", True, 8, 5),
+               rec("PILOT01", 0, "rsa", True, 1, 1, pilot=True)]
+    md = write_human_report(records, tmp_path / "out", "log.jsonl", notes=["NOTE"]).read_text()
+    assert "NOTE" in md and "PILOT01" not in md
+
+    games = list(csv.DictReader(open(tmp_path / "out" / "games.csv")))
+    assert len(games) == 4
+    paired = list(csv.DictReader(open(tmp_path / "out" / "paired.csv")))
+    clues = next(r for r in paired if r["measure"].startswith("clues"))
+    assert float(clues["mean_diff"]) == -3.0  # P01 4-6, P02 8-12 (loss = cap)
+
+    with pytest.raises(ValueError):
+        write_human_report([r for r in records if r.pilot], tmp_path / "none", "log.jsonl")

@@ -139,6 +139,10 @@ python scripts/analyze_human_eval.py results/human_eval/main.jsonl          # pi
 python scripts/analyze_human_eval.py results/human_eval/main.jsonl --include-pilot
 ```
 
+Results go to a folder named after the log (`results/human_eval/main/`, or `main-pilot/` with
+`--include-pilot`): `summary.md` (tables), `metrics.csv` (per condition), `games.csv` (per
+board), `paired.csv` (within-participant differences from `baseline`) and `figures/`.
+
 Logs go to `results/human_eval/<study_id>.jsonl` (git-ignored). Each event (`game_start`,
 `clue`, `guess` with response time, `turn_end`, `rating`, `game_end`, `resume`) carries the
 participant, board, seed, condition and pilot flag. AI clues are generated live, so the

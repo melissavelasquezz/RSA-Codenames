@@ -26,6 +26,7 @@ class BlockRecord:
     pilot: bool
     result: GameResult
     finished: bool
+    max_clues: int
     rts: list[float] = field(default_factory=list)
     ratings: list[int] = field(default_factory=list)
 
@@ -46,6 +47,7 @@ def blocks_from_events(events: Iterable[dict]) -> list[BlockRecord]:
             participant=participant, block=block, condition=start["condition"],
             pilot=start.get("pilot", False), result=game.result(),
             finished=any(e["event"] == "game_end" for e in evs),
+            max_clues=start["max_clues"],
             rts=[e["rt"] for e in evs if e["event"] == "guess"],
             ratings=[e["score"] for e in evs if e["event"] == "rating"],
         ))
